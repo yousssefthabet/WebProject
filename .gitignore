@@ -7,9 +7,3 @@ backend/**/target/
 backend/**/logs/ 
 frontend/dist/ 
 .idea/
-
-# Keycloak local distribution / data (do not commit)
-backend/keycloak-*/
-backend/**/keycloak-*/
-**/keycloakdb*.mv.db
-**/keycloakdb*.trace.db
