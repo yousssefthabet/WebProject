@@ -1,0 +1,184 @@
+# Stack backend Slima : MySQL, Keycloak, microservices.
+# Build : à la racine du dépôt  docker compose build
+# Run   : docker compose up -d
+#
+# Keycloak : http://localhost:9090 (admin / admin en dev). Créer le realm ride-share-realm,
+#   le client ride-frontend et les rôles attendus par l’app, ou importer une config Keycloak existante.
+# JWT issuer côté conteneurs : host.docker.internal:9090 (tokens émis pour le navigateur sur localhost).
+
+name: slima
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: slima-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: ride_db
+    ports:
+      - "3306:3306"
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    networks:
+      - slima
+
+  config-server:
+    build:
+      context: .
+      dockerfile: backend/config-server/Dockerfile
+    image: slima/config-server:local
+    container_name: slima-config-server
+    ports:
+      - "8888:8888"
+    networks:
+      - slima
+
+  eureka-server:
+    build:
+      context: .
+      dockerfile: backend/eureka-server/Dockerfile
+    image: slima/eureka-server:local
+    container_name: slima-eureka-server
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+    depends_on:
+      - config-server
+    ports:
+      - "8761:8761"
+    networks:
+      - slima
+
+  event-service:
+    build:
+      context: .
+      dockerfile: backend/event-service/Dockerfile
+    image: slima/event-service:local
+    container_name: slima-event-service
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_ENABLED: true
+      SPRING_CLOUD_DISCOVERY_ENABLED: true
+      KEYCLOAK_ISSUER_URI: http://host.docker.internal:9090/realms/ride-share-realm
+    depends_on:
+      - config-server
+      - eureka-server
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8081:8081"
+    networks:
+      - slima
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: backend/auth-service/Dockerfile
+    image: slima/auth-service:local
+    container_name: slima-auth-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/ride_db?useUnicode=true&createDatabaseIfNotExist=true&useLegacyDatetimeCode=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_ENABLED: true
+      SPRING_CLOUD_DISCOVERY_ENABLED: true
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://host.docker.internal:9090/realms/ride-share-realm
+      KEYCLOAK_BASE_URL: http://host.docker.internal:9090
+      KEYCLOAK_REALM: ride-share-realm
+      KEYCLOAK_ADMIN_USERNAME: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      config-server:
+        condition: service_started
+    ports:
+      - "8082:8082"
+    networks:
+      - slima
+
+  ride-service:
+    build:
+      context: .
+      dockerfile: backend/ride-service/Dockerfile
+    image: slima/ride-service:local
+    container_name: slima-ride-service
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/ride_db?useUnicode=true&createDatabaseIfNotExist=true&useLegacyDatetimeCode=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_ENABLED: true
+      SPRING_CLOUD_DISCOVERY_ENABLED: true
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://host.docker.internal:9090/realms/ride-share-realm
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      config-server:
+        condition: service_started
+    ports:
+      - "8083:8083"
+    networks:
+      - slima
+
+  event-async-consumer:
+    build:
+      context: .
+      dockerfile: backend/event-async-consumer/Dockerfile
+    image: slima/event-async-consumer:local
+    container_name: slima-event-async-consumer
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_ENABLED: true
+      SPRING_CLOUD_DISCOVERY_ENABLED: true
+    depends_on:
+      - config-server
+      - eureka-server
+    ports:
+      - "8084:8084"
+    networks:
+      - slima
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: backend/api-gateway/Dockerfile
+    image: slima/api-gateway:local
+    container_name: slima-api-gateway
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_ENABLED: true
+      SPRING_CLOUD_DISCOVERY_ENABLED: true
+    depends_on:
+      - config-server
+      - eureka-server
+      - event-service
+      - auth-service
+      - ride-service
+    ports:
+      - "8080:8080"
+    networks:
+      - slima
+
+networks:
+  slima:
+    driver: bridge

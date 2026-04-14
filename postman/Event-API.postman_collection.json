@@ -1,0 +1,160 @@
+{
+  "info": {
+    "name": "Event API - Microservices Slima",
+    "description": "Collection pour tester l'API Events via l'API Gateway (port 8080).\n\nOrdre de test recommandé :\n1. List events (GET)\n2. Create event (POST)\n3. Get by id (GET)\n4. Update event (PUT)\n5. List with filters (GET)\n6. Delete event (DELETE)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "eventId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "Events",
+      "item": [
+        {
+          "name": "List events (paginated)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/events?page=0&size=10&sort=date,asc",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "events"],
+              "query": [
+                { "key": "page", "value": "0", "description": "Numéro de page (0-based)" },
+                { "key": "size", "value": "10", "description": "Taille de page" },
+                { "key": "sort", "value": "date,asc", "description": "Tri: date,asc | date,desc | price,asc | price,desc | title,asc" }
+              ]
+            },
+            "description": "Liste paginée de tous les événements."
+          }
+        },
+        {
+          "name": "List events with filters",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/events?page=0&size=10&sort=date,asc&type=BEACH&destination=mar&minPrice=0&maxPrice=500&fromDate=2025-01-01&toDate=2025-12-31",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "events"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" },
+                { "key": "sort", "value": "date,asc" },
+                { "key": "type", "value": "BEACH", "description": "MOUNTAIN | BEACH | CITY_TOUR | CAMPING" },
+                { "key": "destination", "value": "mar", "description": "Recherche partielle" },
+                { "key": "minPrice", "value": "0" },
+                { "key": "maxPrice", "value": "500" },
+                { "key": "fromDate", "value": "2025-01-01", "description": "ISO date" },
+                { "key": "toDate", "value": "2025-12-31", "description": "ISO date" }
+              ]
+            },
+            "description": "Liste avec filtres : type, destination, fourchette de prix, dates."
+          }
+        },
+        {
+          "name": "Upcoming events",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/events/upcoming?page=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "events", "upcoming"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
+              ]
+            },
+            "description": "Événements à venir (date >= aujourd'hui)."
+          }
+        },
+        {
+          "name": "Get event by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/events/{{eventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "events", "{{eventId}}"]
+            },
+            "description": "Récupère un événement par son id. Mettre eventId dans les variables de la collection ou de l'environnement."
+          }
+        },
+        {
+          "name": "Create event",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Randonnée Montagne\",\n  \"description\": \"Belle randonnée en montagne\",\n  \"destination\": \"Atlas\",\n  \"date\": \"2025-06-15\",\n  \"price\": 150.50,\n  \"type\": \"MOUNTAIN\",\n  \"organizerId\": 1\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "events"]
+            },
+            "description": "Création d'un événement. organizerId (optionnel) déclenche l'appel synchrone au stub pour validation."
+          }
+        },
+        {
+          "name": "Update event",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Randonnée Montagne (modifié)\",\n  \"description\": \"Belle randonnée mise à jour\",\n  \"destination\": \"Atlas\",\n  \"date\": \"2025-06-20\",\n  \"price\": 180,\n  \"type\": \"MOUNTAIN\",\n  \"organizerId\": 1\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/events/{{eventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "events", "{{eventId}}"]
+            },
+            "description": "Met à jour l'événement dont l'id est eventId."
+          }
+        },
+        {
+          "name": "Delete event",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/events/{{eventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "events", "{{eventId}}"]
+            },
+            "description": "Supprime l'événement. Réponse 204 No Content en cas de succès."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Stub (Event Service direct - port 8081)",
+      "item": [
+        {
+          "name": "Get organizer stub",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8081/internal/stub/organizer/1",
+              "host": ["localhost"],
+              "port": "8081",
+              "path": ["internal", "stub", "organizer", "1"]
+            },
+            "description": "Appel direct au Event Service (sans Gateway) pour tester le stub de validation organisateur (communication synchrone)."
+          }
+        }
+      ]
+    }
+  ]
+}
